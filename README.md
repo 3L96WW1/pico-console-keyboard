@@ -1,5 +1,7 @@
 # Console Keyboard
 
+![Touch keyboard](docs/screenshot.png)
+
 把一台 **Raspberry Pi Pico** 插在服务器的 USB 口上，让 iPad / 手机 / 任何浏览器
 变成这台服务器的**物理键盘**。
 
