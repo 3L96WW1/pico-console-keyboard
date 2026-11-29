@@ -51,6 +51,20 @@
     overflow:hidden; white-space:nowrap;
   }
   .typed:empty::before { content:"…"; color:rgba(244,243,239,.22); letter-spacing:0; }
+  .fans { display:flex; gap:7px; margin:0 3px 9px; }
+  .fan {
+    flex:1 1 0; display:flex; flex-direction:column; align-items:center; gap:2px;
+    padding:6px 4px 5px; border:1px solid var(--line); border-radius:9px;
+    background:rgba(255,255,255,.02);
+    font-family:ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  .fan b { font-size:10px; font-weight:600; letter-spacing:.1em; color:rgba(244,243,239,.35); }
+  .fan span { font-size:13px; font-weight:600; letter-spacing:.02em; }
+  .fan.low  span { color:#63d47f; }
+  .fan.mid  span { color:#f0c453; }
+  .fan.high span { color:#f0574a; }
+  .fan.off  span { color:rgba(244,243,239,.25); }
+
   .rows { display:flex; flex-direction:column; gap:7px; }
   .row { display:flex; gap:7px; }
 
@@ -63,7 +77,7 @@
     box-shadow:0 1px 0 rgba(255,255,255,.05) inset, 0 2px 3px rgba(0,0,0,.35);
     color:var(--paper); font-family:inherit;
     font-size:clamp(14px, 1.5vw, 18px); font-weight:600;
-    padding:0; touch-action:manipulation;
+    padding:0; touch-action:none;
     transition:transform .06s ease, background .12s ease, border-color .12s ease;
   }
   .key:active {
@@ -112,17 +126,26 @@
     <div class="status"><span class="dot" id="dot"></span><span id="state">connected</span></div>
   </header>
   <div class="typed" id="typed"></div>
+  <div class="fans" id="fans"></div>
   <div class="rows" id="rows"></div>
 </div>
 
 <script>
 const stateEl = document.getElementById('state');
 const dotEl = document.getElementById('dot');
-let mods = { shift:false, ctrl:false, alt:false, caps:false };
-let locked = { ctrl:false };
-let lastCtrlTap = 0;
+const typedEl = document.getElementById('typed');
+const rowsEl = document.getElementById('rows');
+
+/* ---------- 状态 ---------- */
+const mods = {
+  shift: { active:false, held:false, locked:false, used:false },
+  ctrl:  { active:false, held:false, locked:false, used:false },
+  alt:   { active:false, held:false, locked:false, used:false }
+};
+let caps = false;
 let chain = Promise.resolve();
 
+/* ---------- 网络 ---------- */
 function setState(ok, text) {
   stateEl.textContent = text;
   dotEl.classList.toggle('bad', !ok);
@@ -136,7 +159,26 @@ function send(payload) {
 }
 function enqueue(payload) { chain = chain.then(() => send(payload)).catch(() => {}); }
 
-/* 每一行：字符串 = 普通字符键；对象 = 特殊键 */
+/* ---------- 回显条 ---------- */
+const TYPED_TTL = 5000, TYPED_MAX = 10;
+let typedBuf = [];
+const DISPLAY = {
+  enter:'↵', tab:'⇥', backspace:'⌫', esc:'⎋', space:'␣', delete:'⌦',
+  up:'↑', down:'↓', left:'←', right:'→', home:'⇱', end:'⇲', pgup:'⇞', pgdn:'⇟'
+};
+function renderTyped() {
+  const now = Date.now();
+  typedBuf = typedBuf.filter(x => now - x.t < TYPED_TTL);
+  typedEl.textContent = typedBuf.map(x => x.ch).join('');
+}
+function pushTyped(ch) {
+  typedBuf.push({ ch, t: Date.now() });
+  while (typedBuf.length > TYPED_MAX) typedBuf.shift();
+  renderTyped();
+}
+setInterval(() => { if (typedBuf.length) renderTyped(); }, 200);
+
+/* ---------- 布局 ---------- */
 const LAYOUT = [
   ['`','1','2','3','4','5','6','7','8','9','0','-','='],
   ['q','w','e','r','t','y','u','i','o','p','[',']','\\'],
@@ -148,56 +190,25 @@ const LAYOUT = [
    { k:'left', l:'←', w:1.1 },{ k:'up', l:'↑', w:1.1 },{ k:'down', l:'↓', w:1.1 },{ k:'right', l:'→', w:1.1 }],
   [{ paste:1, l:'Paste', fn:1, w:2 },{ k:'space', l:' ', w:6 },{ k:'enter', l:'Enter', enter:1, w:2.6 }]
 ];
-
 const FROW = ['f1','f2','f3','f4','f5','f6','f7','f8','f9','f10','f11','f12'];
 
 const SHIFTED = {
   '1':'!','2':'@','3':'#','4':'$','5':'%','6':'^','7':'&','8':'*','9':'(','0':')',
   '-':'_','=':'+',';':':',"'":'"','[':'{',']':'}','\\':'|','`':'~',
-  ',':'<','.':'>','/':'?','a':'A','b':'B','c':'C','d':'D','e':'E','f':'F','g':'G',
-  'h':'H','i':'I','j':'J','k':'K','l':'L','m':'M','n':'N','o':'O','p':'P','q':'Q',
-  'r':'R','s':'S','t':'T','u':'U','v':'V','w':'W','x':'X','y':'Y','z':'Z'
+  ',':'<','.':'>','/':'?'
 };
-
-const rowsEl = document.getElementById('rows');
-const typedEl = document.getElementById('typed');
-
-const TYPED_TTL = 5000;   // 每个字符停留 5 秒
-const TYPED_MAX = 10;     // 最多同时显示 10 个
-let typedBuf = [];
-
-const DISPLAY = {
-  enter:'↵', tab:'⇥', backspace:'⌫', esc:'⎋', space:'␣', delete:'⌦',
-  up:'↑', down:'↓', left:'←', right:'→', home:'⇱', end:'⇲', pgup:'⇞', pgdn:'⇟'
-};
-
-function renderTyped() {
-  const now = Date.now();
-  typedBuf = typedBuf.filter(x => now - x.t < TYPED_TTL);
-  typedEl.textContent = typedBuf.map(x => x.ch).join('');
-}
-
-function pushTyped(ch) {
-  typedBuf.push({ ch, t: Date.now() });
-  while (typedBuf.length > TYPED_MAX) typedBuf.shift();
-  renderTyped();
-}
-
-setInterval(() => { if (typedBuf.length) renderTyped(); }, 200);
 
 function makeKey(def) {
   const b = document.createElement('button');
   b.className = 'key';
-  let label = def;
   if (typeof def === 'string') {
     b.textContent = def;
     b.dataset.char = def;
   } else {
-    label = def.l;
-    b.textContent = label;
+    b.textContent = def.l;
     if (def.w) b.style.flex = def.w + ' 1 0';
     if (def.fn) b.classList.add('fn');
-    if (def.mod) { b.dataset.mod = def.mod; }
+    if (def.mod) b.dataset.mod = def.mod;
     if (def.k) b.dataset.key = def.k;
     if (def.paste) b.dataset.paste = '1';
     if (def.id) b.id = def.id;
@@ -206,7 +217,6 @@ function makeKey(def) {
   return b;
 }
 
-/* F 行（默认隐藏） */
 const frow = document.createElement('div');
 frow.className = 'row hidden';
 frow.id = 'frow';
@@ -226,119 +236,139 @@ LAYOUT.forEach(line => {
   rowsEl.appendChild(row);
 });
 
+/* ---------- 视觉状态 ---------- */
 function paintMods() {
   document.querySelectorAll('[data-mod]').forEach(el => {
     const m = el.dataset.mod;
-    el.classList.toggle('on', !!mods[m]);
-    el.classList.toggle('locked', m === 'ctrl' && locked.ctrl && mods.ctrl);
+    if (m === 'caps') {
+      el.classList.toggle('on', caps);
+      return;
+    }
+    const st = mods[m];
+    el.classList.toggle('on', st.active);
+    el.classList.toggle('locked', st.locked && st.active);
+  });
+  paintLetters();
+}
+
+/* Caps 打开时，字母键显示大写 */
+function paintLetters() {
+  document.querySelectorAll('[data-char]').forEach(el => {
+    const c = el.dataset.char;
+    if (/^[a-z]$/.test(c)) el.textContent = caps ? c.toUpperCase() : c;
   });
 }
 
-function releaseOneShot() {
-  if (!(locked.ctrl && mods.ctrl)) mods.ctrl = false;
-  mods.alt = false;
-  mods.shift = false;
+/* ---------- 发送 ---------- */
+function markUsed(list) {
+  list.forEach(m => { if (mods[m]) mods[m].used = true; });
+}
+function releaseOneShot(list) {
+  list.forEach(m => {
+    const st = mods[m];
+    if (st && st.active && !st.held && !st.locked) st.active = false;
+  });
   paintMods();
 }
 
 function sendChar(ch) {
   const active = [];
-  if (mods.ctrl) active.push('ctrl');
-  if (mods.alt) active.push('alt');
+  if (mods.ctrl.active) active.push('ctrl');
+  if (mods.alt.active) active.push('alt');
 
   if (active.length) {
     pushTyped('^' + ch.toUpperCase());
     enqueue({ kind:'combo', mods:active, key:ch });
-    if (!(locked.ctrl && mods.ctrl)) {
-      mods.ctrl = false;
-      mods.alt = false;
-      paintMods();
-    }
+    markUsed(active);
+    releaseOneShot(active);
     return;
   }
 
-  const isLetter = /^[a-z]$/.test(ch);
-  let out = ch;
-  if (isLetter) {
-    const upper = mods.caps !== mods.shift;
-    out = upper ? SHIFTED[ch] : ch;
-  } else if (mods.shift && SHIFTED[ch]) {
-    out = SHIFTED[ch];
+  const upper = caps !== mods.shift.active;    // Shift 与 Caps 互斥
+  let out;
+  if (/^[a-z]$/.test(ch)) {
+    out = upper ? ch.toUpperCase() : ch;
+  } else {
+    out = (mods.shift.active && SHIFTED[ch]) ? SHIFTED[ch] : ch;
   }
+  pushTyped(out === ' ' ? '␣' : out);
   enqueue({ kind:'text', value:out });
-  releaseOneShot();
+  releaseOneShot(['shift']);
 }
+
+function sendKey(key) {
+  const active = [];
+  if (mods.ctrl.active) active.push('ctrl');
+  if (mods.alt.active) active.push('alt');
+
+  if (active.length) {
+    pushTyped('^' + (DISPLAY[key] || key.toUpperCase()));
+    enqueue({ kind:'combo', mods:active, key:key });
+    markUsed(active);
+    releaseOneShot(active);
+  } else {
+    pushTyped(DISPLAY[key] || key);
+    enqueue({ kind:'key', value:key });
+  }
+}
+
+/* ---------- 修饰键 ---------- */
+function pressMod(m) {
+  if (m === 'caps') { caps = !caps; paintMods(); return; }
+  const st = mods[m];
+  if (st.locked) { st.locked = false; st.active = false; st.held = false; }
+  else if (st.active && !st.held) { st.locked = true; }
+  else { st.active = true; st.held = true; st.used = false; }
+  paintMods();
+}
+
+function releaseMod(m) {
+  if (m === 'caps') return;
+  const st = mods[m];
+  if (!st || !st.held) return;
+  st.held = false;
+  if (st.used && !st.locked) st.active = false;   // 按住期间用过，松手即释放
+  paintMods();
+}
+
+/* ---------- 指针事件（多点触控） ---------- */
+const pointers = new Map();
 
 rowsEl.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('.key');
   if (!b) return;
   e.preventDefault();
+  pointers.set(e.pointerId, b);
+  try { b.setPointerCapture(e.pointerId); } catch (err) {}
+
   b.classList.add('flash');
   setTimeout(() => b.classList.remove('flash'), 130);
 
+  if (b.dataset.mod) { pressMod(b.dataset.mod); return; }
   if (b.dataset.char !== undefined) { sendChar(b.dataset.char); return; }
-
-  if (b.dataset.mod) {
-    const m = b.dataset.mod;
-
-    if (m === 'caps') {
-      mods.caps = !mods.caps;
-      paintMods();
-      return;
-    }
-
-    if (m === 'ctrl') {
-      const now = Date.now();
-      if (locked.ctrl) {
-        locked.ctrl = false;
-        mods.ctrl = false;
-      } else if (mods.ctrl && now - lastCtrlTap < 400) {
-        locked.ctrl = true;
-      } else {
-        mods.ctrl = !mods.ctrl;
-      }
-      lastCtrlTap = now;
-      if (mods.ctrl) { mods.alt = false; }
-      paintMods();
-      return;
-    }
-
-    mods[m] = !mods[m];
-    paintMods();
-    return;
-  }
-
-  if (b.id === 'fnToggle') {
-    document.getElementById('frow').classList.toggle('hidden');
-    b.classList.toggle('on');
-    return;
-  }
-
-  if (b.dataset.paste) {
-    navigator.clipboard.readText().then(text => {
-      if (text) enqueue({ kind:'text', value:text });
-    }).catch(() => {
-      setState(false, 'clipboard blocked');
-      setTimeout(() => setState(true, 'connected'), 1500);
-    });
-    return;
-  }
-
-  if (b.dataset.key) {
-    const key = b.dataset.key;
-    const active = [];
-    if (mods.ctrl) active.push('ctrl');
-    if (mods.alt) active.push('alt');
-    if (active.length) {
-      pushTyped('^' + (DISPLAY[key] || key.toUpperCase()));
-      enqueue({ kind:'combo', mods:active, key:key });
-      if (!(locked.ctrl && mods.ctrl)) { mods.ctrl = false; mods.alt = false; paintMods(); }
-    } else {
-      pushTyped(DISPLAY[key] || key);
-      enqueue({ kind:'key', value:key });
-    }
-  }
+  if (b.dataset.paste) { pasteClipboard(); return; }
+  if (b.id === 'fnToggle') { document.getElementById('frow').classList.toggle('hidden'); b.classList.toggle('on'); return; }
+  if (b.dataset.key) { sendKey(b.dataset.key); return; }
 });
+
+function endPointer(e) {
+  const b = pointers.get(e.pointerId);
+  pointers.delete(e.pointerId);
+  if (b && b.dataset.mod) releaseMod(b.dataset.mod);
+}
+rowsEl.addEventListener('pointerup', endPointer);
+rowsEl.addEventListener('pointercancel', endPointer);
+
+/* ---------- 粘贴 ---------- */
+async function pasteClipboard() {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text) enqueue({ kind:'text', value:text });
+  } catch (err) {
+    setState(false, 'clipboard blocked');
+    setTimeout(() => setState(true, 'connected'), 1500);
+  }
+}
 
 paintMods();
 setState(true, 'connected');
