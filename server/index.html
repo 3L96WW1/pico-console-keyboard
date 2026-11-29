@@ -51,20 +51,6 @@
     overflow:hidden; white-space:nowrap;
   }
   .typed:empty::before { content:"…"; color:rgba(244,243,239,.22); letter-spacing:0; }
-  .fans { display:flex; gap:7px; margin:0 3px 9px; }
-  .fan {
-    flex:1 1 0; display:flex; flex-direction:column; align-items:center; gap:2px;
-    padding:6px 4px 5px; border:1px solid var(--line); border-radius:9px;
-    background:rgba(255,255,255,.02);
-    font-family:ui-monospace,"SF Mono",Menlo,monospace;
-  }
-  .fan b { font-size:10px; font-weight:600; letter-spacing:.1em; color:rgba(244,243,239,.35); }
-  .fan span { font-size:13px; font-weight:600; letter-spacing:.02em; }
-  .fan.low  span { color:#63d47f; }
-  .fan.mid  span { color:#f0c453; }
-  .fan.high span { color:#f0574a; }
-  .fan.off  span { color:rgba(244,243,239,.25); }
-
   .rows { display:flex; flex-direction:column; gap:7px; }
   .row { display:flex; gap:7px; }
 
@@ -126,7 +112,6 @@
     <div class="status"><span class="dot" id="dot"></span><span id="state">connected</span></div>
   </header>
   <div class="typed" id="typed"></div>
-  <div class="fans" id="fans"></div>
   <div class="rows" id="rows"></div>
 </div>
 
@@ -199,42 +184,6 @@ function pushTyped(ch) {
 }
 
 setInterval(() => { if (typedBuf.length) renderTyped(); }, 200);
-
-/* ---- 风扇转速 ---- */
-const fansEl = document.getElementById('fans');
-
-function fanClass(rpm) {
-  if (!rpm) return 'off';
-  if (rpm >= 8000) return 'high';     // 高：红
-  if (rpm >= 4200) return 'mid';      // 中：黄
-  return 'low';                       // 低：绿
-}
-
-async function refreshFans() {
-  try {
-    const r = await fetch('/fans', { cache: 'no-store' });
-    if (!r.ok) return;
-    const data = await r.json();
-    const list = data.fans || [];
-    if (!list.length) return;
-    if (fansEl.children.length !== list.length) {
-      fansEl.innerHTML = list.map(f => `<div class="fan off"><b>${f.n.toUpperCase()}</b><span>—</span></div>`).join('');
-    }
-    list.forEach((f, i) => {
-      const el = fansEl.children[i];
-      if (!el) return;
-      el.className = 'fan ' + fanClass(f.rpm);
-      el.querySelector('span').textContent = f.rpm;
-    });
-  } catch (e) { /* 忽略 */ }
-}
-
-/* 先放 6 个占位，避免首次加载时布局跳动 */
-fansEl.innerHTML = Array.from({length:6}, (_, i) =>
-  `<div class="fan off"><b>FAN${i+1}</b><span>—</span></div>`).join('');
-
-refreshFans();
-setInterval(refreshFans, 2000);
 
 function makeKey(def) {
   const b = document.createElement('button');
