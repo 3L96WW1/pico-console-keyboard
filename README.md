@@ -29,10 +29,17 @@
 
 ## 实机
 
-![机柜实拍](docs/rack-setup.jpg)
+![机柜](docs/rack-setup.jpg)
 
-上面是服务器控制台，下面是 iPad 上跑的网页键盘。中间那台机器就是插着 Pico 的服务器 ——
-整条链路只用了一根 USB 线。
+上面是服务器控制台，下面是 iPad 上跑的网页键盘 —— 整条链路只用了一根 USB 线。
+
+![iPad 键盘](docs/rack-ipad.jpg)
+
+*iPad 上就是这个网页键盘；左边面包板上的就是 Pico 和它的 OLED。*
+
+![Pico 与 OLED](docs/pico-oled.jpg)
+
+*Pico 通过一根 USB 线接到服务器，OLED 显示主机名、时间、累计按键和访问 IP。*
 
 ## 为什么做这个
 
