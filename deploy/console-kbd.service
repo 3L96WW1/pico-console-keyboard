@@ -1,0 +1,12 @@
+[Unit]
+Description=Console keyboard bridge (web page -> Pico USB HID)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/console-kbd/server.py
+Restart=always
+RestartSec=2
+User=root
+
+[Install]
+WantedBy=multi-user.target
