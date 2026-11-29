@@ -55,12 +55,30 @@
     padding:0; touch-action:manipulation;
     transition:transform .06s ease, background .12s ease, border-color .12s ease;
   }
-  .key:active { transform:translateY(1px) scale(.985); background:#2c2c31; border-color:rgba(244,243,239,.16); }
+  .key:active {
+    background:linear-gradient(180deg,#ffffff,#e9e7df);
+    color:#0a0a0b;
+    border-color:rgba(255,255,255,.85);
+    box-shadow:0 0 0 1px rgba(255,255,255,.45), 0 8px 22px -10px rgba(255,255,255,.55);
+    transform:translateY(1px) scale(.975);
+  }
   .key:focus { outline:none; }
   .key.fn { font-size:clamp(10.5px, 1.1vw, 13.5px); color:rgba(244,243,239,.62); }
-  .key.mod.on { background:linear-gradient(180deg,#f1563f,var(--red-2)); border-color:rgba(255,255,255,.18); color:#fff; }
-  .key.mod.locked { box-shadow:0 0 0 2px rgba(255,255,255,.32) inset, 0 2px 3px rgba(0,0,0,.35); }
-  .key.mod.locked::after { content:"•"; margin-left:5px; font-size:.85em; opacity:.85; }
+  .key.flash {
+    background:linear-gradient(180deg,#ffffff,#e9e7df);
+    color:#0a0a0b;
+    border-color:rgba(255,255,255,.85);
+    box-shadow:0 0 0 1px rgba(255,255,255,.45), 0 8px 22px -10px rgba(255,255,255,.55);
+    transform:translateY(1px) scale(.975);
+  }
+  .key.mod.on, .key.on {
+    background:linear-gradient(180deg,#ffffff,#e9e7df);
+    color:#0a0a0b;
+    border-color:rgba(255,255,255,.85);
+    box-shadow:0 0 0 1px rgba(255,255,255,.35) inset, 0 6px 16px -10px rgba(255,255,255,.5);
+  }
+  .key.mod.locked { box-shadow:0 0 0 2px rgba(10,10,11,.25) inset, 0 6px 16px -10px rgba(255,255,255,.5); }
+  .key.mod.locked::after { content:"•"; margin-left:5px; font-size:.85em; opacity:.7; }
   .key.enter { background:linear-gradient(180deg,#f1563f,var(--red-2)); border-color:rgba(255,255,255,.16); color:#fff; }
   .key.enter:active { background:linear-gradient(180deg,#d94a35,#b8321f); }
   .hidden { display:none; }
@@ -108,10 +126,10 @@ function enqueue(payload) { chain = chain.then(() => send(payload)).catch(() => 
 
 /* 每一行：字符串 = 普通字符键；对象 = 特殊键 */
 const LAYOUT = [
-  ['`','1','2','3','4','5','6','7','8','9','0','-','=',{ k:'backspace', l:'⌫', w:1.25 }],
+  ['`','1','2','3','4','5','6','7','8','9','0','-','='],
   ['q','w','e','r','t','y','u','i','o','p','[',']','\\'],
   ['a','s','d','f','g','h','j','k','l',';',"'",{ k:'tab', l:'Tab', fn:1, w:1.15 }],
-  [{ mod:'shift', l:'⇧', fn:1, w:1.5 },'z','x','c','v','b','n','m',',','.','/',{ mod:'shift', l:'⇧', fn:1, w:1.5 }],
+  [{ mod:'shift', l:'Shift', fn:1, w:1.7 },'z','x','c','v','b','n','m',',','.','/',{ k:'backspace', l:'⌫', w:1.3 }],
   [{ mod:'ctrl', l:'Ctrl', fn:1, w:1.2 },{ mod:'alt', l:'Alt', fn:1, w:1.05 },
    { mod:'caps', l:'Caps', fn:1, w:1.15 },
    { k:'esc', l:'Esc', fn:1, w:1.05 },{ id:'fnToggle', l:'Fn', fn:1, w:0.95 },
@@ -218,6 +236,8 @@ rowsEl.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('.key');
   if (!b) return;
   e.preventDefault();
+  b.classList.add('flash');
+  setTimeout(() => b.classList.remove('flash'), 130);
 
   if (b.dataset.char !== undefined) { sendChar(b.dataset.char); return; }
 

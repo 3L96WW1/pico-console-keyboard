@@ -18,6 +18,7 @@ import time
 
 import board
 import busio
+import digitalio
 import usb_cdc
 import usb_hid
 
@@ -31,6 +32,17 @@ data = usb_cdc.data
 
 SHIFT, CTRL, ALT, GUI = 0x02, 0x01, 0x04, 0x08
 MOD = {"shift": SHIFT, "ctrl": CTRL, "alt": ALT, "gui": GUI, "win": GUI}
+
+# --- onboard LED -------------------------------------------------------------
+
+led = None
+try:
+    led = digitalio.DigitalInOut(board.LED)
+    led.direction = digitalio.Direction.OUTPUT
+    led.value = False
+except Exception:
+    led = None
+
 
 # --- display -----------------------------------------------------------------
 
@@ -76,7 +88,7 @@ KEYS = {
 
 state = {
     "last": "", "count": 0, "dirty": True, "host": "unknown",
-    "secs": None, "base": 0, "tick": -1, "ip": "",
+    "secs": None, "base": 0, "tick": -1, "ip": "", "led_until": 0.0,
 }
 
 
@@ -158,6 +170,8 @@ def note(text):
 
 
 def tap(mods, key):
+    if led is not None:
+        state["led_until"] = time.monotonic() + 0.035
     kb.send_report(bytes([mods & 0xFF, 0, key, 0, 0, 0, 0, 0]))
     time.sleep(0.004)
     kb.send_report(bytes([0, 0, 0, 0, 0, 0, 0, 0]))
@@ -237,6 +251,8 @@ while True:
         state["dirty"] = True
 
     now = time.monotonic()
+    if led is not None:
+        led.value = now < state["led_until"]
     if state["dirty"] and now - last_draw > 0.08:
         try:
             render()
