@@ -40,6 +40,17 @@
   .dot { width:7px; height:7px; border-radius:50%; background:#59c46b; box-shadow:0 0 0 3px rgba(89,196,107,.15); }
   .dot.bad { background:var(--red); box-shadow:0 0 0 3px rgba(232,69,47,.15); }
 
+  .typed {
+    height:30px; margin:0 3px 9px; padding:0 12px;
+    display:flex; align-items:center;
+    font-family:ui-monospace,"SF Mono",Menlo,monospace;
+    font-size:15px; letter-spacing:.14em;
+    color:rgba(244,243,239,.78);
+    background:rgba(255,255,255,.028);
+    border:1px solid var(--line); border-radius:9px;
+    overflow:hidden; white-space:nowrap;
+  }
+  .typed:empty::before { content:"…"; color:rgba(244,243,239,.22); letter-spacing:0; }
   .rows { display:flex; flex-direction:column; gap:7px; }
   .row { display:flex; gap:7px; }
 
@@ -100,6 +111,7 @@
     <div class="title">CONSOLE KEYBOARD</div>
     <div class="status"><span class="dot" id="dot"></span><span id="state">connected</span></div>
   </header>
+  <div class="typed" id="typed"></div>
   <div class="rows" id="rows"></div>
 </div>
 
@@ -148,6 +160,30 @@ const SHIFTED = {
 };
 
 const rowsEl = document.getElementById('rows');
+const typedEl = document.getElementById('typed');
+
+const TYPED_TTL = 5000;   // 每个字符停留 5 秒
+const TYPED_MAX = 10;     // 最多同时显示 10 个
+let typedBuf = [];
+
+const DISPLAY = {
+  enter:'↵', tab:'⇥', backspace:'⌫', esc:'⎋', space:'␣', delete:'⌦',
+  up:'↑', down:'↓', left:'←', right:'→', home:'⇱', end:'⇲', pgup:'⇞', pgdn:'⇟'
+};
+
+function renderTyped() {
+  const now = Date.now();
+  typedBuf = typedBuf.filter(x => now - x.t < TYPED_TTL);
+  typedEl.textContent = typedBuf.map(x => x.ch).join('');
+}
+
+function pushTyped(ch) {
+  typedBuf.push({ ch, t: Date.now() });
+  while (typedBuf.length > TYPED_MAX) typedBuf.shift();
+  renderTyped();
+}
+
+setInterval(() => { if (typedBuf.length) renderTyped(); }, 200);
 
 function makeKey(def) {
   const b = document.createElement('button');
@@ -211,6 +247,7 @@ function sendChar(ch) {
   if (mods.alt) active.push('alt');
 
   if (active.length) {
+    pushTyped('^' + ch.toUpperCase());
     enqueue({ kind:'combo', mods:active, key:ch });
     if (!(locked.ctrl && mods.ctrl)) {
       mods.ctrl = false;
@@ -293,9 +330,11 @@ rowsEl.addEventListener('pointerdown', (e) => {
     if (mods.ctrl) active.push('ctrl');
     if (mods.alt) active.push('alt');
     if (active.length) {
+      pushTyped('^' + (DISPLAY[key] || key.toUpperCase()));
       enqueue({ kind:'combo', mods:active, key:key });
       if (!(locked.ctrl && mods.ctrl)) { mods.ctrl = false; mods.alt = false; paintMods(); }
     } else {
+      pushTyped(DISPLAY[key] || key);
       enqueue({ kind:'key', value:key });
     }
   }
