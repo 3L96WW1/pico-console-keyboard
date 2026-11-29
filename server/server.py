@@ -1,25 +1,5 @@
 #!/usr/bin/env python3
-"""Console keyboard bridge.
-
-Serves a touch keyboard web page and forwards key presses to a Raspberry Pi
-Pico (or any CircuitPython board) that is plugged into the target machine and
-enumerates as a USB HID keyboard.
-
-Layout on the host:
-
-    /opt/console-kbd/server.py     this file
-    /opt/console-kbd/index.html    the web page
-    /etc/console-kbd/pass          HTTP basic-auth password (chmod 600)
-
-Protocol spoken over the Pico's CDC data port, one command per line:
-
-    T<text>        type text
-    K<key>         press a named key (enter, esc, tab, up, f5, ...)
-    C<mods>+<key>  press a key with modifiers (ctrl+alt+delete, ctrl+c, ...)
-    H<hostname>    hostname shown on the Pico's OLED
-    S<seconds>     seconds since local midnight, for the clock
-    I<address>     client IP address shown on the OLED
-"""
+"""Console keyboard bridge: web page -> serial -> Pico -> USB HID """
 
 import base64
 import datetime
@@ -28,18 +8,19 @@ import json
 import os
 import re
 import socket
+import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import serial
 
-PORT = int(os.environ.get("CONSOLE_KB_PORT", "8090"))
-DEVICE = os.environ.get("CONSOLE_KB_DEVICE", "")
-BY_ID = os.environ.get("CONSOLE_KB_BY_ID", "/dev/serial/by-id/*-if02")
-USER = os.environ.get("CONSOLE_KB_USER", "kbd")
-PASS_FILE = os.environ.get("CONSOLE_KB_PASS_FILE", "/etc/console-kbd/pass")
-INDEX = os.environ.get("CONSOLE_KB_INDEX", "/opt/console-kbd/index.html")
+PORT = int(os.environ.get("RGNX_KB_PORT", "8090"))
+DEV = os.environ.get("RGNX_KB_DEV", "")
+BY_ID = "/dev/serial/by-id/*-if02"
+USER = os.environ.get("RGNX_KB_USER", "rgnx")
+PASS_FILE = "/etc/rgnx-kb/pass"
+INDEX = "/opt/rgnx-kb/index.html"
 
 _lock = threading.Lock()
 _ser = None
@@ -48,9 +29,8 @@ _last_ip = None
 
 
 def find_device() -> str:
-    """Resolve the Pico's data port; it may re-enumerate as a different tty."""
-    if DEVICE:
-        return DEVICE
+    if DEV:
+        return DEV
     found = sorted(glob.glob(BY_ID))
     return found[0] if found else "/dev/ttyACM1"
 
@@ -104,6 +84,34 @@ def note_ip(ip: str) -> None:
         pass
 
 
+_fan_cache = {"ts": 0.0, "data": []}
+
+
+def read_fans():
+    """6 颗风扇的实时转速，缓存 1 秒，避免频繁调用 ipmitool。"""
+    now = time.time()
+    if now - _fan_cache["ts"] < 1.0:
+        return _fan_cache["data"]
+    fans = []
+    try:
+        out = subprocess.run(
+            ["ipmitool", "sdr", "type", "Fan"],
+            capture_output=True, text=True, timeout=4,
+        ).stdout
+        for line in out.splitlines():
+            parts = [x.strip() for x in line.split("|")]
+            if len(parts) >= 5 and parts[0].startswith("Fan") and parts[0][3:].isdigit():
+                rpm = parts[4].replace("RPM", "").strip()
+                if rpm.isdigit():
+                    fans.append({"n": parts[0], "rpm": int(rpm)})
+    except Exception:
+        pass
+    fans.sort(key=lambda f: f["n"])
+    _fan_cache["ts"] = now
+    _fan_cache["data"] = fans
+    return fans
+
+
 def password() -> str:
     try:
         with open(PASS_FILE) as f:
@@ -113,7 +121,6 @@ def password() -> str:
 
 
 def time_loop() -> None:
-    """Keep the Pico's clock and hostname fresh (it has no RTC)."""
     while True:
         time.sleep(20)
         try:
@@ -161,6 +168,16 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path.split("?")[0] == "/fans":
+            body = json.dumps({"fans": read_fans()}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
         self.send_response(404)
         self.end_headers()
 
@@ -173,8 +190,8 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-            data = json.loads(self.rfile.read(length) or b"{}")
+            n = int(self.headers.get("Content-Length", "0"))
+            data = json.loads(self.rfile.read(n) or b"{}")
         except Exception:
             data = {}
 
