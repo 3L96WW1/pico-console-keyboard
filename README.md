@@ -37,9 +37,13 @@
 
 *iPad 上就是这个网页键盘；左边面包板上的就是 Pico 和它的 OLED。*
 
-![Pico 与 OLED](docs/pico-oled.jpg)
+![Pico 与 OLED](docs/pico-closeup.jpg)
 
-*Pico 通过一根 USB 线接到服务器，OLED 显示主机名、时间、累计按键和访问 IP。*
+*Pico 插在面包板上，用一根 USB 线接服务器。OLED 显示标题、状态和最近输入的内容。*
+
+![运行状态](docs/pico-oled.jpg)
+
+*机柜里的运行状态：主机名、时间、累计按键数、访问者 IP（已打码）。*
 
 ## 为什么做这个
 
